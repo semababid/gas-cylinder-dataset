@@ -1,0 +1,6 @@
+# No "path" entry: YOLO then uses the folder of this file as the dataset root.
+train: images/train
+val: images/val
+
+names:
+  0: gas_cylinder
