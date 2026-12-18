@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Cylinder labeler</title>
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; background: #15171c; color: #e6e6e6; }
+  header { position: sticky; top: 0; left: 0; z-index: 1; padding: 8px 14px; background: #1d2027;
+           display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  button { padding: 6px 12px; }
+  #wrap { position: relative; width: max-content; margin: 12px; cursor: crosshair; line-height: 0; }
+  canvas { position: absolute; top: 0; left: 0; }
+  #state { font-weight: 600; }
+</style></head><body>
+<header>
+  <button id="prev">Prev</button><button id="next">Next</button>
+  <span id="info"></span><span id="state"></span>
+  <span>drag = draw | click a box = delete | arrows = move | N = no cylinder | Z = zoom</span>
+  <button id="export">Export labels</button><span id="msg"></span>
+</header>
+<div id="wrap"><img id="img" alt=""><canvas id="canvas"></canvas></div>
+<script>
+const frames = [{"name": "train/01_landfill_dug_out.jpg", "src": "../dataset/images/train/01_landfill_dug_out.jpg"}, {"name": "train/02_scrap_pile_lpg.jpg", "src": "../dataset/images/train/02_scrap_pile_lpg.jpg"}, {"name": "train/03_extinguishers_collected.jpg", "src": "../dataset/images/train/03_extinguishers_collected.jpg"}, {"name": "train/04_rusty_tanks.jpg", "src": "../dataset/images/train/04_rusty_tanks.jpg"}, {"name": "train/05_single_lying_shore.jpg", "src": "../dataset/images/train/05_single_lying_shore.jpg"}, {"name": "train/06_trailer_distant.jpg", "src": "../dataset/images/train/06_trailer_distant.jpg"}, {"name": "train/07_cut_off_handled.jpg", "src": "../dataset/images/train/07_cut_off_handled.jpg"}, {"name": "train/08_flood_mud_small.jpg", "src": "../dataset/images/train/08_flood_mud_small.jpg"}, {"name": "train/09_dense_group_quay.jpg", "src": "../dataset/images/train/09_dense_group_quay.jpg"}, {"name": "val/10_cage_four.jpg", "src": "../dataset/images/val/10_cage_four.jpg"}, {"name": "train/11_workshop_pair.jpg", "src": "../dataset/images/train/11_workshop_pair.jpg"}, {"name": "train/12_welding_tractor.jpg", "src": "../dataset/images/train/12_welding_tractor.jpg"}, {"name": "train/13_chained_group.jpg", "src": "../dataset/images/train/13_chained_group.jpg"}, {"name": "val/14_alley_lying.jpg", "src": "../dataset/images/val/14_alley_lying.jpg"}, {"name": "val/15_motorbike_load.jpg", "src": "../dataset/images/val/15_motorbike_load.jpg"}, {"name": "train/16_cart_yellow.jpg", "src": "../dataset/images/train/16_cart_yellow.jpg"}, {"name": "train/17_bicycle_lpg.jpg", "src": "../dataset/images/train/17_bicycle_lpg.jpg"}, {"name": "train/18_stack_lying.jpg", "src": "../dataset/images/train/18_stack_lying.jpg"}, {"name": "val/19_pipes_and_cylinder.jpg", "src": "../dataset/images/val/19_pipes_and_cylinder.jpg"}, {"name": "train/20_single_trolley.jpg", "src": "../dataset/images/train/20_single_trolley.jpg"}, {"name": "train/21_neg_scrap_heap.jpg", "src": "../dataset/images/train/21_neg_scrap_heap.jpg"}, {"name": "train/22_neg_round_pipes.jpg", "src": "../dataset/images/train/22_neg_round_pipes.jpg"}, {"name": "train/23_neg_rubbish_skip.jpg", "src": "../dataset/images/train/23_neg_rubbish_skip.jpg"}, {"name": "val/24_neg_bulky_white_rolls.jpg", "src": "../dataset/images/val/24_neg_bulky_white_rolls.jpg"}, {"name": "train/25_neg_metal_heap.jpg", "src": "../dataset/images/train/25_neg_metal_heap.jpg"}];
+const KEY = "cylinder_labels";
+const store = JSON.parse(localStorage.getItem(KEY) || "{}");
+const $ = id => document.getElementById(id);
+const img = $("img"), canvas = $("canvas"), ctx = canvas.getContext("2d");
+let idx = 0, zoom = 1, start = null, cur = null;
+
+const entry = () => store[frames[idx].name] ||= { boxes: [], negative: false };
+const done = name => store[name] && (store[name].boxes.length > 0 || store[name].negative);
+const save = () => localStorage.setItem(KEY, JSON.stringify(store));
+
+function layout() {
+  const fit = Math.min((innerWidth - 40) / img.naturalWidth, (innerHeight - 80) / img.naturalHeight);
+  canvas.width = img.naturalWidth * fit * zoom;
+  canvas.height = img.naturalHeight * fit * zoom;
+  img.style.width = canvas.width + "px";
+  draw();
+}
+function draw() {
+  const W = canvas.width, H = canvas.height, e = entry();
+  ctx.clearRect(0, 0, W, H);
+  ctx.lineWidth = 2;
+  for (const b of e.boxes) { ctx.strokeStyle = "#48d17f"; ctx.strokeRect(b.x * W, b.y * H, b.w * W, b.h * H); }
+  if (cur) { ctx.strokeStyle = "#ffd166"; ctx.strokeRect(cur.x * W, cur.y * H, cur.w * W, cur.h * H); }
+  $("info").textContent = `${idx + 1}/${frames.length} ${frames[idx].name} (${frames.filter(f => done(f.name)).length} done)`;
+  $("state").textContent = e.negative ? "NO CYLINDER" : e.boxes.length ? `${e.boxes.length} boxes` : "not labelled yet";
+}
+function load(i) { idx = (i + frames.length) % frames.length; zoom = 1; img.src = frames[idx].src; }
+function pos(e) {
+  const r = canvas.getBoundingClientRect(), clamp = v => Math.min(1, Math.max(0, v));
+  return { x: clamp((e.clientX - r.left) / r.width), y: clamp((e.clientY - r.top) / r.height) };
+}
+img.onload = layout;
+addEventListener("resize", layout);
+canvas.onmousedown = e => { start = pos(e); cur = null; };
+addEventListener("mousemove", e => {
+  if (!start) return;
+  const p = pos(e);
+  cur = { x: Math.min(p.x, start.x), y: Math.min(p.y, start.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
+  draw();
+});
+addEventListener("mouseup", () => {
+  if (!start) return;
+  const e = entry();
+  if (cur && cur.w * canvas.width > 4 && cur.h * canvas.height > 4) { e.boxes.push(cur); e.negative = false; }
+  else {
+    // Where boxes overlap, delete the smallest one under the cursor.
+    const hits = e.boxes.filter(b => start.x >= b.x && start.x <= b.x + b.w && start.y >= b.y && start.y <= b.y + b.h);
+    hits.sort((a, b) => a.w * a.h - b.w * b.h);
+    if (hits.length) e.boxes.splice(e.boxes.indexOf(hits[0]), 1);
+  }
+  start = cur = null; save(); draw();
+});
+addEventListener("keydown", e => {
+  const key = e.key.toLowerCase();  // also works with caps lock on
+  if (e.key === "ArrowLeft") load(idx - 1);
+  if (e.key === "ArrowRight") load(idx + 1);
+  if (key === "z") { zoom = zoom === 1 ? 2.5 : 1; layout(); }
+  if (key === "n" && !entry().boxes.length) { entry().negative = !entry().negative; save(); draw(); }
+});
+$("prev").onclick = () => load(idx - 1);
+$("next").onclick = () => load(idx + 1);
+$("export").onclick = () => {
+  const open = frames.filter(f => !done(f.name)).map(f => f.name);
+  if (open.length) { $("msg").textContent = "Not labelled yet: " + open.join(", "); return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(store, null, 1)], { type: "application/json" }));
+  a.download = "labels.json"; a.click();
+  $("msg").textContent = "saved labels.json";
+};
+load(0);
+</script></body></html>
