@@ -94,7 +94,8 @@ $("export").onclick = () => {
   const open = frames.filter(f => !done(f.name)).map(f => f.name);
   if (open.length) { $("msg").textContent = "Not labelled yet: " + open.join(", "); return; }
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(store, null, 1)], { type: "application/json" }));
+  const labels = Object.fromEntries(frames.map(f => [f.name, store[f.name]]));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(labels, null, 1)], { type: "application/json" }));
   a.download = "labels.json"; a.click();
   $("msg").textContent = "saved labels.json";
 };
