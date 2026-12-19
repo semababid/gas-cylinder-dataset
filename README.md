@@ -1,6 +1,6 @@
 # Gas cylinder dataset
 
-A small YOLO dataset for finding gas cylinders in scrap, waste and other cluttered places. It has 25 photos from Wikimedia Commons (20 train, 5 val) and one class, `gas_cylinder`. Some photos have no cylinder in them, for example a trailer full of round pipes that a model could easily mistake for one.
+A small YOLO dataset for finding gas cylinders in scrap, waste and other cluttered places. It has 25 photos from Wikimedia Commons (20 train, 5 val) and one class, `gas_cylinder`. Some photos have no cylinder in them, for example a trailer full of round steel bars that a model could easily mistake for one.
 
 The labelling rules are in `LABELING_GUIDELINE.md`, and `validate_dataset.py` checks the files.
 
