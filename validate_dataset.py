@@ -77,18 +77,27 @@ def dhash(img: Image.Image) -> int:
 
 
 def load_class_names(root: Path, report: Report) -> list[str]:
+    """Check dataset.yaml and return the class names."""
     path = root / "dataset.yaml"
     if not path.is_file():
         report.errors.append("dataset.yaml: file is missing")
         return []
     try:
-        names = (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("names")
-    except (yaml.YAMLError, AttributeError) as exc:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (yaml.YAMLError, UnicodeDecodeError) as exc:
         report.errors.append(f"dataset.yaml: cannot be read ({exc})")
         return []
+    if not isinstance(data, dict):
+        report.errors.append("dataset.yaml: has no keys such as train, val and names")
+        return []
+    for split in SPLITS:
+        folder = data.get(split)
+        if not isinstance(folder, str) or (root / folder).resolve() != (root / "images" / split).resolve():
+            report.errors.append(f"dataset.yaml: {split} should be images/{split}, found {folder}")
+    names = data.get("names")
     if isinstance(names, dict):
         names = list(names.values())
-    if not names:
+    if not names or not isinstance(names, list):
         report.errors.append("dataset.yaml: no class names defined")
         return []
     return names
@@ -108,7 +117,12 @@ def read_image(path: Path, name: str, report: Report) -> tuple[int, int, int] | 
 def read_boxes(path: Path, name: str, n_classes: int, report: Report) -> list[Box]:
     """Parse one label file. Lines that cannot be used are reported and skipped."""
     boxes = []
-    for no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        report.errors.append(f"{name}: not a UTF-8 text file")
+        return []
+    for no, line in enumerate(text.splitlines(), 1):
         parts = line.split()
         if not parts:
             continue
@@ -184,9 +198,10 @@ def validate(root: Path, min_side: float = 10, dup_iou: float = 0.85,
     for split in SPLITS:
         stats = report.stats[split] = Counter()
         image_dir, label_dir = root / "images" / split, root / "labels" / split
-        missing = [d for d in (image_dir, label_dir) if not d.is_dir()]
-        if missing:
-            report.errors += [f"{d.relative_to(root)}: folder is missing" for d in missing]
+        for folder in (image_dir, label_dir):
+            if not folder.is_dir():
+                report.errors.append(f"{folder.relative_to(root)}: folder is missing")
+        if not image_dir.is_dir():
             continue
 
         images: dict[str, Path] = {}
@@ -215,7 +230,7 @@ def validate(root: Path, min_side: float = 10, dup_iou: float = 0.85,
                 continue
             name = f"labels/{split}/{stem}.txt"
             boxes = read_boxes(labels[stem], name, len(names), report)
-            has_content = bool(labels[stem].read_text(encoding="utf-8").strip())
+            has_content = bool(labels[stem].read_bytes().strip())
             stats["positive" if has_content else "negative"] += 1
             stats["boxes"] += len(boxes)
             if info:

@@ -21,7 +21,8 @@ def root(tmp_path):
     for kind in ("images", "labels"):
         for split in ("train", "val"):
             (tmp_path / kind / split).mkdir(parents=True)
-    (tmp_path / "dataset.yaml").write_text("names:\n  0: gas_cylinder\n")
+    (tmp_path / "dataset.yaml").write_text(
+        "train: images/train\nval: images/val\nnames:\n  0: gas_cylinder\n")
     for seed, (name, label) in enumerate({
         "train/a": "0 0.5 0.5 0.2 0.4\n", "train/neg": "", "val/b": "0 0.1 0.5 0.2 0.4\n",
     }.items()):
@@ -70,6 +71,33 @@ def test_missing_label_and_orphan_label(root):
     errors = validate(root).errors
     assert any("no label file" in e for e in errors)
     assert any("no matching image" in e for e in errors)
+
+
+def test_label_in_wrong_encoding_does_not_stop_the_run(root):
+    (root / "labels/train/a.txt").write_text("0 0.5 0.5 0.2 0.4\n", encoding="utf-16")
+    report = validate(root)
+    assert any("a.txt: not a UTF-8 text file" in e for e in report.errors)
+    assert report.stats["val"]["boxes"] == 1
+
+
+def test_images_are_counted_without_label_folder(root):
+    for path in (root / "labels/train").iterdir():
+        path.unlink()
+    (root / "labels/train").rmdir()
+    report = validate(root)
+    assert any("labels/train: folder is missing" in e for e in report.errors)
+    assert report.stats["train"] == {"images": 2, "unlabelled": 2}
+
+
+@pytest.mark.parametrize("text, message", [
+    ("train: images/trian\nval: images/val\nnames: [gas_cylinder]", "train should be images/train"),
+    ("train: images/train\nnames: [gas_cylinder]", "val should be images/val"),
+    ("train: images/train\nval: images/val\nnames: gas_cylinder", "no class names"),
+    ("- gas_cylinder", "has no keys"),
+])
+def test_bad_yaml_is_an_error(root, text, message):
+    (root / "dataset.yaml").write_text(text)
+    assert any(message in e for e in validate(root).errors)
 
 
 def test_truncated_image_is_corrupt(root):
