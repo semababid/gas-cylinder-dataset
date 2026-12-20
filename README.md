@@ -30,13 +30,24 @@ For the tests, install pytest and run `python -m pytest`.
 
 ## Results
 
-TODO after labelling: summary table, and what the remaining warnings are.
+| | Train | Val | Total |
+|---|---|---|---|
+| Images | 20 | 5 | 25 |
+| Images with cylinders | 16 | 4 | 20 |
+| Images without cylinders | 4 | 1 | 5 |
+| Boxes | 142 | 20 | 162 |
+
+`validate_dataset.py` reports 0 errors and 0 warnings. The smallest box is about 20 pixels wide, so every box is above the 10 pixel minimum in the guideline.
+
+The first version of the labels had 151 boxes and also passed without warnings. Looking at the boxes on the images still turned up mistakes: I redrew 30 boxes and added 11 missing ones in image 03. The script can't find errors like these because it never looks at the picture. After labelling I also changed the guideline, because its rule for tight boxes was too strict to follow by hand.
 
 ## Limits
 
 25 images are enough to try out the rules and the script, but too few to train a reliable model. With 5 validation images, any score would mostly be luck.
 
 These are public photos, not footage from a waste bunker, so light, dust and camera angle will be different there. I count fire extinguishers as cylinders, but only one photo is mainly about them.
+
+That photo, image 03, has 49 of the 162 boxes, so it counts for a lot in training. It also shows rows of propane cylinders far at the back where only overlapping collars are visible. I did not label those, and a model may learn to ignore cylinders like them.
 
 ## Image licences
 
