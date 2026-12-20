@@ -12,7 +12,7 @@ The labelling rules are in `LABELING_GUIDELINE.md`, and `validate_dataset.py` ch
 | `LABELING_GUIDELINE.md` | what counts as a cylinder and how to draw the boxes |
 | `validate_dataset.py` | checks the dataset and prints a summary |
 | `sources.csv` | author, licence and link for every image |
-| `tests/` | tests for the validator |
+| `tests/` | tests for the validator and the conversion to YOLO |
 | `tools/` | image download, labelling page, conversion to YOLO, box preview |
 
 ## Run the check
@@ -43,11 +43,15 @@ The first version of the labels had 151 boxes and also passed without warnings. 
 
 ## Limits
 
-25 images are enough to try out the rules and the script, but too few to train a reliable model. With 5 validation images, any score would mostly be luck.
+25 images are enough to try out the rules and the script, but too few to train a reliable model. With 5 validation images, any score would mostly be luck, and none of them shows a fire extinguisher.
 
 These are public photos, not footage from a waste bunker, so light, dust and camera angle will be different there. I count fire extinguishers as cylinders, but only one photo is mainly about them.
 
 That photo, image 03, has 49 of the 162 boxes, so it counts for a lot in training. It also shows rows of propane cylinders far at the back where only overlapping collars are visible. I did not label those, and a model may learn to ignore cylinders like them.
+
+Only image 02 shows cylinders next to a scrap pile, while most photos without a cylinder show heaps of scrap or rubbish. A model could learn that a heap means no cylinder.
+
+The script finds identical and resized copies of an image, but not mirrored or cropped ones.
 
 ## Image licences
 
