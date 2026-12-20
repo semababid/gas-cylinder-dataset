@@ -10,7 +10,8 @@ Expected layout:
     dataset/labels/{train,val}/*.txt
 
 Every image needs a label file. An image without any cylinder has an EMPTY label
-file. That way a forgotten image shows up as an error.
+file. That way a forgotten image shows up as an error. Files and folders that the
+script does not check are listed as warnings.
 
     ERROR    has to be fixed before training
     WARNING  may be fine, look at it
@@ -103,13 +104,24 @@ def load_class_names(root: Path, report: Report) -> list[str]:
     return names
 
 
+def check_skipped(folder: Path, name: str, suffixes: set[str], report: Report) -> None:
+    """List what is not checked in a folder. Hidden files such as .DS_Store are ignored."""
+    for path in sorted(folder.iterdir()):
+        if path.name.startswith("."):
+            continue
+        if path.is_dir():
+            report.warnings.append(f"{name}/{path.name}: folder is not checked")
+        elif path.suffix.lower() not in suffixes:
+            report.warnings.append(f"{name}/{path.name}: file type is not checked")
+
+
 def read_image(path: Path, name: str, report: Report) -> tuple[int, int, int] | None:
     """Load the full image, because Image.open only reads the header and misses cut-off files."""
     try:
         with Image.open(path) as img:
             img.load()
             return img.width, img.height, dhash(img)
-    except (OSError, SyntaxError, ValueError) as exc:
+    except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
         report.errors.append(f"{name}: image is corrupt or unreadable ({exc})")
         return None
 
@@ -189,11 +201,16 @@ def check_duplicate_images(seen: list[tuple[str, str, str, int]], max_distance: 
                     + (", in train AND val" if leak else ""))
 
 
-def validate(root: Path, min_side: float = 10, dup_iou: float = 0.85,
+def validate(root: Path, min_side: float = 10, dup_iou: float = 0.7,
              max_distance: int = 5) -> Report:
     report = Report()
     names = load_class_names(root, report)
     seen = []
+
+    for kind in ("images", "labels"):
+        for path in sorted((root / kind).glob("*")):
+            if path.is_dir() and path.name not in SPLITS:
+                report.warnings.append(f"{kind}/{path.name}: folder is not checked")
 
     for split in SPLITS:
         stats = report.stats[split] = Counter()
@@ -201,18 +218,22 @@ def validate(root: Path, min_side: float = 10, dup_iou: float = 0.85,
         for folder in (image_dir, label_dir):
             if not folder.is_dir():
                 report.errors.append(f"{folder.relative_to(root)}: folder is missing")
+                continue
+            suffixes = IMAGE_SUFFIXES if folder == image_dir else {".txt"}
+            check_skipped(folder, f"{folder.parent.name}/{split}", suffixes, report)
         if not image_dir.is_dir():
             continue
 
         images: dict[str, Path] = {}
         for path in sorted(image_dir.iterdir()):
-            if path.suffix.lower() not in IMAGE_SUFFIXES:
+            if path.name.startswith(".") or path.is_dir() or path.suffix.lower() not in IMAGE_SUFFIXES:
                 continue
             if path.stem in images:
                 report.errors.append(f"images/{split}/{path.name}: shares its label file with "
                                      f"{images[path.stem].name}")
             images[path.stem] = path
-        labels = {p.stem: p for p in sorted(label_dir.glob("*.txt"))}
+        labels = {p.stem: p for p in sorted(label_dir.glob("*.txt"))
+                  if p.is_file() and not p.name.startswith(".")}
 
         for stem in sorted(labels.keys() - images.keys()):
             report.errors.append(f"labels/{split}/{stem}.txt: no matching image")
@@ -243,7 +264,7 @@ def validate(root: Path, min_side: float = 10, dup_iou: float = 0.85,
     return report
 
 
-def print_report(report: Report) -> None:
+def print_report(report: Report, failed: bool) -> None:
     total = sum(report.stats.values(), Counter())
     rows = [("Images", "images"), ("  with cylinders", "positive"),
             ("  without (negative)", "negative"), ("  not labelled", "unlabelled"),
@@ -260,7 +281,7 @@ def print_report(report: Report) -> None:
         print(f"\n{title}: {len(items)}")
         for item in items:
             print(f"  - {item}")
-    print("\nRESULT:", "FAILED" if report.errors else "PASSED")
+    print("\nRESULT:", "FAILED" if failed else "PASSED")
 
 
 def main() -> int:
@@ -268,15 +289,16 @@ def main() -> int:
     parser.add_argument("root", type=Path, help="folder that contains dataset.yaml")
     parser.add_argument("--min-side", type=float, default=10,
                         help="warn when a box's shortest side is below this many pixels")
-    parser.add_argument("--dup-iou", type=float, default=0.85,
+    parser.add_argument("--dup-iou", type=float, default=0.7,
                         help="warn when two boxes overlap at least this much")
     parser.add_argument("--strict", action="store_true", help="exit with 1 on warnings too")
     args = parser.parse_args()
     if not args.root.is_dir():
         parser.error(f"{args.root} is not a folder")
     report = validate(args.root, args.min_side, args.dup_iou)
-    print_report(report)
-    return int(bool(report.errors or (args.strict and report.warnings)))
+    failed = bool(report.errors or (args.strict and report.warnings))
+    print_report(report, failed)
+    return int(failed)
 
 
 if __name__ == "__main__":

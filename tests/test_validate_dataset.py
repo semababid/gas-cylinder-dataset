@@ -8,7 +8,7 @@ import pytest
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from validate_dataset import validate  # noqa: E402
+from validate_dataset import main, validate  # noqa: E402
 
 
 def noise(path, seed):
@@ -57,6 +57,7 @@ def test_bad_label_is_an_error(root, label, message):
 @pytest.mark.parametrize("label, message", [
     ("0 0.5 0.5 0.005 0.4", "tiny box"),
     ("0 0.5 0.5 0.2 0.4\n0 0.501 0.5 0.2 0.4", "labelled twice"),
+    ("0 0.5 0.5 0.2 0.4\n0 0.528 0.5 0.2 0.4", "labelled twice"),  # 75% overlap
     ("0 0.5 0.5 1 1", "almost the whole image"),
 ])
 def test_suspicious_label_is_a_warning(root, label, message):
@@ -106,6 +107,33 @@ def test_truncated_image_is_corrupt(root):
     assert any("corrupt" in e for e in validate(root).errors)
 
 
+def test_huge_image_does_not_stop_the_run(root, monkeypatch):
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1000)
+    assert any("corrupt or unreadable" in e for e in validate(root).errors)
+
+
+def test_folder_named_like_a_label_does_not_stop_the_run(root):
+    (root / "labels/train/a.txt").unlink()
+    (root / "labels/train/a.txt").mkdir()
+    report = validate(root)
+    assert any("a.jpg: no label file" in e for e in report.errors)
+    assert "labels/train/a.txt: folder is not checked" in report.warnings
+
+
+def test_skipped_files_are_listed(root):
+    noise(root / "images/train/c.tif", 5)
+    for folder in ("images/train/more", "images/test"):
+        (root / folder).mkdir()
+    (root / "images/train/.DS_Store").write_bytes(b"")
+    report = validate(root)
+    assert report.errors == []
+    assert sorted(report.warnings) == [
+        "images/test: folder is not checked",
+        "images/train/c.tif: file type is not checked",
+        "images/train/more: folder is not checked",
+    ]
+
+
 def test_same_image_in_train_and_val(root):
     (root / "images/val/b.jpg").write_bytes((root / "images/train/a.jpg").read_bytes())
     assert any("train AND val" in e for e in validate(root).errors)
@@ -124,3 +152,16 @@ def test_missing_yaml_and_folder(root):
     errors = validate(root).errors
     assert any("dataset.yaml" in e for e in errors)
     assert any("labels/val: folder is missing" in e for e in errors)
+
+
+@pytest.mark.parametrize("label, args, code, result", [
+    ("0 0.5 0.5 0.2 0.4", [], 0, "PASSED"),
+    ("0 0.5 0.5 0 0.4", [], 1, "FAILED"),
+    ("0 0.5 0.5 0.005 0.4", [], 0, "PASSED"),
+    ("0 0.5 0.5 0.005 0.4", ["--strict"], 1, "FAILED"),
+])
+def test_exit_code_matches_the_result(root, monkeypatch, capsys, label, args, code, result):
+    (root / "labels/train/a.txt").write_text(label)
+    monkeypatch.setattr(sys, "argv", ["validate_dataset.py", str(root), *args])
+    assert main() == code
+    assert f"RESULT: {result}" in capsys.readouterr().out
