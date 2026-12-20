@@ -39,7 +39,7 @@ For the tests, install pytest and run `python -m pytest`.
 
 `validate_dataset.py` reports 0 errors and 0 warnings. The smallest box is about 20 pixels wide, so every box is above the 10 pixel minimum in the guideline.
 
-The first version of the labels had 151 boxes and also passed without warnings. Looking at the boxes on the images still turned up mistakes: I redrew 30 boxes and added 11 missing ones in image 03. The script can't find errors like these because it never looks at the picture. After labelling I also changed the guideline, because its rule for tight boxes was too strict to follow by hand.
+The first version of the labels had 151 boxes and also passed without warnings. Looking at the boxes on the images still turned up mistakes: I redrew 31 boxes and added 11 missing ones in image 03. The script can't find errors like these because it never looks at the picture. After labelling I also changed the guideline, because its rule for tight boxes was too strict to follow by hand.
 
 ## Limits
 
