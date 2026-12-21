@@ -29,7 +29,7 @@ A foot ring can look like the open end of a pipe. In a cylinder, the closed base
 | Case | Rule |
 |---|---|
 | Partly hidden | Box the visible part. Don't guess the rest. |
-| Split by a strap | One box over both parts. |
+| Split by a strap or another object | One box over both parts. |
 | Cut off at the edge | End the box at the image edge. |
 | Small or blurred | Label it if the shortest side is at least 10 pixels and you can see one of the features above. |
 | Dense group | Label every cylinder you can tell apart from its neighbours. |
